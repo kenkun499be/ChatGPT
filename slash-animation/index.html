@@ -1,89 +1,126 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000"><title>Red vs Blue — Slash Duel</title>
-<style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}canvas{display:block;width:100vw;height:100dvh;touch-action:manipulation}</style></head><body>
-<canvas id="duel" aria-label="Red and blue slashes duel on a black background. Tap to replay."></canvas>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000000"><title>Red vs Blue — 120 Minute Duel</title>
+<style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}canvas{display:block;width:100vw;height:100dvh;touch-action:manipulation}</style></head>
+<body><canvas id="duel" aria-label="A 120-minute non-repeating duel of red and blue slashes. Tap to restart."></canvas>
 <script>
 (()=>{
 'use strict';
 const canvas=document.getElementById('duel'),ctx=canvas.getContext('2d',{alpha:false});
-const RED='#ff414b',BLUE='#3d9bff',WHITE='#fff';
-const clamp=x=>Math.max(0,Math.min(1,x)),mix=(a,b,t)=>a+(b-a)*t;
+const RED='#ff354b',BLUE='#329dff',WHITE='#ffffff',DURATION=7200;
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t;
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
-const easeOut=x=>1-Math.pow(1-clamp(x),3);
-let W,H,D,epoch=performance.now();
+const fract=x=>x-Math.floor(x);
+function hash(n){return fract(Math.sin(n*127.1+78.233)*43758.5453123)}
+function rand(i,s){return hash(i*17.173+s*97.37)}
+let W=0,H=0,D=1,epoch=performance.now();
 function resize(){W=innerWidth;H=innerHeight;D=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*D);canvas.height=Math.round(H*D)}
 resize();addEventListener('resize',resize,{passive:true});
-// Each attack is a short, curved blade-shaped cut. Its trailing edge follows the leading edge.
-function arc(t,curvature){return {x:mix(-.5,.5,t),y:(.5-t)*.34-curvature*Math.sin(Math.PI*t)}}
-function normal(t,curvature){const e=.0005,a=arc(t-e,curvature),b=arc(t+e,curvature);const dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy)||1;return{x:-dy/L,y:dx/L}}
-function blade(a,b,color,thick,curve){
- if(b-a<.001)return;
- const N=Math.max(20,Math.ceil((b-a)*200));ctx.beginPath();
- for(let i=0;i<=N;i++){
-  const u=i/N,t=mix(a,b,u),p=arc(t,curve),n=normal(t,curve);
-  const width=thick*Math.pow(Math.sin(Math.PI*u),.73);
-  const x=p.x+n.x*width*.86,y=p.y+n.y*width*.86;
-  if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+// Precompute one unique two-hour score. No short animation loops or recycled clips.
+// Each exchange has its own angles, timing, curvature, location and paired response.
+const events=[];
+let clock=.16,index=0;
+while(clock<DURATION-1.5){
+ const chapter=clock/DURATION;
+ const intensity=.48+.52*Math.pow(chapter,.65);
+ const burst=rand(index,11);
+ const gap=mix(.33,.075,intensity)+rand(index,1)*mix(.31,.12,intensity);
+ const pair=rand(index,2)>.19;
+ const x=(rand(index,3)-.5)*.36,y=(rand(index,4)-.5)*.23;
+ const angle=rand(index,5)*Math.PI*2;
+ const size=.47+rand(index,6)*.39;
+ const speed=.105+rand(index,7)*.08;
+ const wind=.035+rand(index,8)*.075;
+ const thick=.068+rand(index,9)*.048;
+ const curve=(rand(index,10)-.5)*.32;
+ const firstRed=rand(index,12)>.5;
+ const offset=pair?mix(.02,.09,rand(index,13)):0;
+ events.push({time:clock,kind:'slash',red:firstRed,x:x-.095,y,angle,size,cut:speed,wind,trail:.075+rand(index,14)*.07,thick,curve,seed:index});
+ if(pair){
+  events.push({time:clock+offset,kind:'slash',red:!firstRed,x:x+.095,y:y+.015,angle:angle+Math.PI+(rand(index,15)-.5)*.28,size:size*(.91+rand(index,16)*.17),cut:speed*(.9+rand(index,17)*.22),wind:wind*.8,trail:.085+rand(index,18)*.065,thick,curve:-curve,seed:index+100000});
+  events.push({time:clock+offset+wind+speed*.67,kind:'impact',x,y,angle,scale:.65+intensity*.65,seed:index});
  }
- for(let i=N;i>=0;i--){
-  const u=i/N,t=mix(a,b,u),p=arc(t,curve),n=normal(t,curve);
-  const width=thick*Math.pow(Math.sin(Math.PI*u),.73);
-  ctx.lineTo(p.x-n.x*width*.14,p.y-n.y*width*.14);
+ if(burst>.72){
+  const count=2+Math.floor(rand(index,20)*4);
+  for(let j=0;j<count;j++){
+   const phase=j*.065;
+   events.push({time:clock+.11+phase,kind:'slash',red:(j%2===0)?firstRed:!firstRed,
+    x:x+(rand(index,30+j)-.5)*.24,y:y+(rand(index,40+j)-.5)*.16,
+    angle:angle+(j+1)*1.18,size:size*(.66+rand(index,50+j)*.25),
+    cut:.085+rand(index,60+j)*.05,wind:.025,trail:.07,thick:thick*.78,
+    curve:(rand(index,70+j)-.5)*.26,seed:index*10+j});
+  }
+ }
+ clock+=gap;index++;
+}
+events.sort((a,b)=>a.time-b.time);
+const MAX_LIFE=.43;
+function center(t,curvature){return{x:-.49+.98*t,y:.24-.48*t-curvature*Math.sin(Math.PI*t)}}
+function normal(t,curvature){const e=.0004,a=center(t-e,curvature),b=center(t+e,curvature),dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1;return{x:-dy/l,y:dx/l}}
+function progress(p){p=clamp(p);if(p<.08)return .035*smooth(p/.08);if(p<.94)return .035+.93*(p-.08)/.86;return .965+.035*smooth((p-.94)/.06)}
+function blade(a,b,width,curvature,color){
+ if(b-a<.001)return;
+ const n=Math.max(10,Math.ceil((b-a)*110));
+ ctx.beginPath();
+ for(let j=0;j<=n;j++){
+  const u=j/n,t=mix(a,b,u),p=center(t,curvature),v=normal(t,curvature);
+  const r=width*Math.pow(Math.sin(Math.PI*u),.78);
+  const x=p.x+v.x*r*.86,y=p.y+v.y*r*.86;
+  if(j===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+ }
+ for(let j=n;j>=0;j--){
+  const u=j/n,t=mix(a,b,u),p=center(t,curvature),v=normal(t,curvature);
+  const r=width*Math.pow(Math.sin(Math.PI*u),.78);
+  ctx.lineTo(p.x-v.x*r*.14,p.y-v.y*r*.14);
  }
  ctx.closePath();ctx.fillStyle=color;ctx.fill();
 }
-function motion(x){x=clamp(x);if(x<.07)return .035*smooth(x/.07);if(x<.94)return .035+.93*(x-.07)/.87;return .965+.035*smooth((x-.94)/.06)}
-// Attack timeline uses an individual reverse wind-up followed by a single fast sweep.
-function attack(t,at,opts){
- const {color,x,y,rotation=0,flip=false,size=.62,curve=.12,thick=.08,wind=.13,cut=.15,trail=.105}=opts;
- const q=t-at;
- if(q<0||q>wind+cut+trail)return;
- ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.scale(size*(flip?-1:1),size);
- if(q<wind){
-  const p=smooth(q/wind),back=mix(.13,-.075,p);
-  blade(back,back+.115,color,thick*.34,curve);
+function slash(ev,t){
+ const age=t-ev.time;if(age<0)return;
+ const total=ev.wind+ev.cut+ev.trail;if(age>total)return;
+ ctx.save();ctx.translate(ev.x,ev.y);ctx.rotate(ev.angle);ctx.scale(ev.size,ev.size);
+ const color=ev.red?RED:BLUE;
+ if(age<ev.wind){
+  const back=mix(.12,-.075,smooth(age/ev.wind));
+  blade(back,back+.115,ev.thick*.30,ev.curve,color);
  }else{
-  const elapsed=q-wind;
-  const head=-.075+1.075*motion(elapsed/cut);
-  const tail=-.075+1.075*motion((elapsed-trail)/cut);
-  blade(tail,head,color,thick,curve);
+  const p=age-ev.wind;
+  const head=-.075+1.075*progress(p/ev.cut);
+  const tail=-.075+1.075*progress((p-ev.trail)/ev.cut);
+  blade(tail,head,ev.thick,ev.curve,color);
  }
  ctx.restore();
 }
-// Brief hard-edged contact marks; no glow, particles, or swords.
-function clash(t,at,x,y,strength=1){
- const p=(t-at)/.105;if(p<0||p>1)return;
- const a=1-smooth(p),r=(.035+.05*p)*strength;
- ctx.save();ctx.translate(x,y);ctx.globalAlpha=a;ctx.strokeStyle=WHITE;ctx.lineWidth=.005;
- for(let i=0;i<4;i++){const theta=i*Math.PI/2+.23;ctx.beginPath();ctx.moveTo(Math.cos(theta)*r*.25,Math.sin(theta)*r*.25);ctx.lineTo(Math.cos(theta)*r,Math.sin(theta)*r);ctx.stroke()}
+function impact(ev,t){
+ const p=(t-ev.time)/.12;if(p<0||p>1)return;
+ const fade=1-smooth(p);
+ ctx.save();ctx.translate(ev.x,ev.y);ctx.rotate(ev.angle);
+ ctx.globalAlpha=fade;ctx.strokeStyle=WHITE;ctx.lineWidth=.0045;
+ const radius=(.024+p*.055)*ev.scale;
+ for(let k=0;k<6;k++){
+  const theta=k*Math.PI/3+rand(ev.seed,k)*.18;
+  ctx.beginPath();ctx.moveTo(Math.cos(theta)*radius*.3,Math.sin(theta)*radius*.3);
+  ctx.lineTo(Math.cos(theta)*radius,Math.sin(theta)*radius);ctx.stroke();
+ }
  ctx.restore();
 }
-const CYCLE=5.1;
+function firstActive(t){
+ let lo=0,hi=events.length;
+ while(lo<hi){const mid=(lo+hi)>>>1;if(events[mid].time<t-MAX_LIFE)lo=mid+1;else hi=mid}
+ return lo;
+}
 function render(now){
- const t=((now-epoch)/1000)%CYCLE;
+ const elapsed=(now-epoch)/1000;
+ const t=((elapsed%DURATION)+DURATION)%DURATION;
  ctx.setTransform(D,0,0,D,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
- const S=Math.min(W*.94,H*1.18);
- ctx.translate(W/2,H/2);ctx.scale(S,S);
- // Exchange 1: red lunges; blue intercepts.
- attack(t,.30,{color:RED,x:-.19,y:.035,rotation:-.12,size:.59,curve:.15,thick:.095});
- attack(t,.39,{color:BLUE,x:.19,y:-.035,rotation:Math.PI-.12,size:.59,curve:-.15,thick:.095,wind:.095});
- clash(t,.57,0,0,1);
- // Exchange 2: blue attacks high, red counters upward.
- attack(t,1.13,{color:BLUE,x:.08,y:-.09,rotation:2.45,size:.75,curve:.12,thick:.10,wind:.13,cut:.14});
- attack(t,1.25,{color:RED,x:-.07,y:.09,rotation:-.65,size:.73,curve:-.13,thick:.10,wind:.09,cut:.135});
- clash(t,1.43,.01,-.015,1.1);
- // Exchange 3: rapid cross-cuts, then a heavy simultaneous final clash.
- attack(t,2.00,{color:RED,x:-.12,y:.02,rotation:.57,size:.67,curve:.13,thick:.09,wind:.10,cut:.12,trail:.09});
- attack(t,2.16,{color:BLUE,x:.14,y:.01,rotation:2.66,size:.67,curve:-.13,thick:.09,wind:.09,cut:.12,trail:.09});
- attack(t,2.43,{color:BLUE,x:.13,y:-.02,rotation:3.66,size:.67,curve:.13,thick:.09,wind:.08,cut:.12,trail:.09});
- attack(t,2.58,{color:RED,x:-.12,y:.02,rotation:-.42,size:.67,curve:-.13,thick:.09,wind:.08,cut:.12,trail:.09});
- // Final opposing attacks deliberately converge on the same central point.
- attack(t,3.15,{color:RED,x:-.19,y:.015,rotation:.16,size:.80,curve:.17,thick:.12,wind:.19,cut:.17,trail:.15});
- attack(t,3.15,{color:BLUE,x:.19,y:-.015,rotation:Math.PI+.16,size:.80,curve:-.17,thick:.12,wind:.19,cut:.17,trail:.15});
- clash(t,3.47,0,0,1.65);
+ const S=Math.min(W*.93,H*1.16);ctx.translate(W/2,H/2);ctx.scale(S,S);
+ const first=firstActive(t);
+ for(let j=first;j<events.length&&events[j].time<=t;j++){
+  const ev=events[j];if(ev.kind==='slash')slash(ev,t);else impact(ev,t);
+ }
  requestAnimationFrame(render);
 }
-canvas.addEventListener('pointerdown',()=>epoch=performance.now());
+canvas.addEventListener('pointerdown',()=>{epoch=performance.now()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)epoch=performance.now()});
 requestAnimationFrame(render);
 })();
