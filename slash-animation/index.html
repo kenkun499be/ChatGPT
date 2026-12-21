@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000"><title>Red vs Blue — Choreographed Duel</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}canvas{width:100vw;height:100dvh;display:block;touch-action:manipulation}</style></head><body><canvas id="scene" aria-label="Thirty-second choreographed red and blue slash duel. Tap to replay."></canvas><script>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000"><title>Red vs Blue — 120 Minute Duel</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}canvas{width:100vw;height:100dvh;display:block;touch-action:manipulation}</style></head><body><canvas id="scene" aria-label="120-minute red and blue slash duel. Tap to replay."></canvas><script>
 (()=>{
 'use strict';
 const c=document.getElementById('scene'),g=c.getContext('2d',{alpha:false}),R='#ff3547',B='#369cff',W='#fff';
@@ -10,7 +10,7 @@ resize();addEventListener('resize',resize,{passive:true});
 // Hand-choreographed thirty-second encounter: initiative, parry, counter, feint,
 // pursuit, defensive retreat, crossed blades, escalation, and a final decisive exchange.
 // Entries are intentional beats rather than random generated events.
-const beats=[
+const referenceBeats=[
 [.30,'R',-.24,.05,-.30,.74,.16],[.43,'B',.23,-.03,2.86,.68,.13],
 [1.03,'B',.19,-.12,2.32,.76,.15],[1.19,'R',-.15,.09,-.82,.68,.13],
 [1.88,'R',-.25,-.02,.45,.68,.12],[2.04,'R',-.12,.06,-.55,.67,.12],[2.15,'B',.17,.04,2.70,.80,.14],
@@ -38,7 +38,77 @@ const beats=[
 [28.28,'B',.21,-.06,2.67,.82,.13],[28.45,'R',-.20,.06,-.41,.89,.15],
 [29.25,'R',-.27,.00,.05,1.05,.16],[29.25,'B',.27,.00,3.19,1.05,.16]
 ];
-const impacts=[[.66,0,0],[1.40,0,0],[2.33,.02,.02],[3.40,0,0],[4.50,0,0],[5.66,.02,0],[6.82,0,0],[7.95,0,0],[9.26,0,0],[10.34,0,0],[11.56,0,0],[12.72,0,0],[13.91,0,0],[15.43,0,0],[16.64,0,0],[18.00,0,0],[19.13,0,0],[20.25,0,0],[21.73,0,0],[22.84,0,0],[24.04,0,0],[25.18,0,0],[26.65,0,0],[27.73,0,0],[29.54,0,0]];
+const referenceImpacts=[[.66,0,0],[1.40,0,0],[2.33,.02,.02],[3.40,0,0],[4.50,0,0],[5.66,.02,0],[6.82,0,0],[7.95,0,0],[9.26,0,0],[10.34,0,0],[11.56,0,0],[12.72,0,0],[13.91,0,0],[15.43,0,0],[16.64,0,0],[18.00,0,0],[19.13,0,0],[20.25,0,0],[21.73,0,0],[22.84,0,0],[24.04,0,0],[25.18,0,0],[26.65,0,0],[27.73,0,0],[29.54,0,0]];
+
+// Twelve acts, ten minutes each. Each act has its own pacing and combat grammar.
+// The source thirty-second choreography is a vocabulary, not a looping clip.
+const TOTAL=7200,ACT_LENGTH=600;
+const acts=[
+ {name:'Opening',pace:.78,aggression:.45,parry:.75,burst:.22,red:.53},
+ {name:'Testing',pace:.90,aggression:.50,parry:.88,burst:.28,red:.48},
+ {name:'Pressure',pace:1.06,aggression:.65,parry:.82,burst:.35,red:.62},
+ {name:'Blue Counter',pace:1.14,aggression:.72,parry:.96,burst:.39,red:.30},
+ {name:'Red Pursuit',pace:1.23,aggression:.83,parry:.73,burst:.47,red:.77},
+ {name:'Crossing',pace:1.30,aggression:.82,parry:1.00,burst:.52,red:.50},
+ {name:'Break',pace:.95,aggression:.55,parry:.85,burst:.30,red:.46},
+ {name:'Renewal',pace:1.32,aggression:.88,parry:.96,burst:.55,red:.58},
+ {name:'Overdrive',pace:1.49,aggression:.95,parry:.88,burst:.66,red:.43},
+ {name:'Reversal',pace:1.38,aggression:.90,parry:1.00,burst:.60,red:.51},
+ {name:'Last Stand',pace:1.55,aggression:1.00,parry:.92,burst:.73,red:.49},
+ {name:'Finale',pace:1.72,aggression:1.00,parry:1.00,burst:.82,red:.50}
+];
+function random(i,s){let x=Math.sin(i*127.1+s*311.7+17.9)*43758.5453123;return x-Math.floor(x)}
+const beats=[],impacts=[];
+let cursor=.22,exchange=0;
+while(cursor<TOTAL-.65){
+ const actIndex=Math.min(11,Math.floor(cursor/ACT_LENGTH)),act=acts[actIndex];
+ const chapterProgress=(cursor%ACT_LENGTH)/ACT_LENGTH;
+ const r=n=>random(exchange,n);
+ const tempo=act.pace*(.86+.26*chapterProgress);
+ const beatGap=(.39+r(1)*.32)/tempo;
+ const leader=r(2)<act.red?'R':'B';
+ const defender=leader==='R'?'B':'R';
+ const centerX=(r(3)-.5)*.23,centerY=(r(4)-.5)*.16;
+ const angle=r(5)*Math.PI*2,baseSize=.66+r(6)*.32;
+ const cut=(.12+r(7)*.065)/Math.sqrt(tempo);
+ const attackAt=cursor;
+ const leadX=leader==='R'?-.22:.22;
+ const defendX=-leadX;
+ const leadAngle=leader==='R'?angle:angle+Math.PI;
+ beats.push([attackAt,leader,centerX+leadX,centerY,leadAngle,baseSize,cut]);
+ const responseDelay=(.09+r(8)*.075)/tempo;
+ const hasResponse=r(9)<act.parry;
+ if(hasResponse){
+  beats.push([attackAt+responseDelay,defender,centerX+defendX,centerY+(r(10)-.5)*.07,leadAngle+Math.PI+(r(11)-.5)*.48,baseSize*(.90+r(12)*.16),cut*(.88+r(13)*.20)]);
+  impacts.push([attackAt+responseDelay+.18/tempo,centerX,centerY]);
+ }
+ // Every exchange has a cause and response; bursts belong to the current attack.
+ if(r(14)<act.burst){
+  const count=2+Math.floor(r(15)*4);
+  for(let k=0;k<count;k++){
+   const side=k%2===0?leader:defender;
+   const sign=side==='R'?-1:1;
+   const at=attackAt+.19/tempo+k*(.085+r(16+k)*.045)/tempo;
+   beats.push([at,side,centerX+sign*(.13+r(20+k)*.12),centerY+(r(30+k)-.5)*.19,leadAngle+k*1.05+(side==='R'?0:Math.PI),baseSize*(.73+r(40+k)*.23),cut*.78]);
+   if(k%2===1)impacts.push([at+.16/tempo,centerX,centerY]);
+  }
+ }
+ // Major chapter transitions are deliberately choreographed as simultaneous clashes.
+ if(Math.floor(cursor/ACT_LENGTH)!==Math.floor((cursor+beatGap)/ACT_LENGTH)){
+  const at=(actIndex+1)*ACT_LENGTH-.37;
+  beats.push([at,'R',-.23,0,-.14,1.07,.18]);
+  beats.push([at,'B',.23,0,Math.PI-.14,1.07,.18]);
+  impacts.push([at+.24,0,0]);
+ }
+ cursor+=beatGap;
+ exchange++;
+}
+beats.sort((a,b)=>a[0]-b[0]);impacts.sort((a,b)=>a[0]-b[0]);
+function lowerBound(items,t){
+ let lo=0,hi=items.length;
+ while(lo<hi){const mid=(lo+hi)>>>1;if(items[mid][0]<t)lo=mid+1;else hi=mid}
+ return lo;
+}
 function center(t,curve){return{x:-.49+.98*t,y:.24-.48*t-curve*Math.sin(Math.PI*t)}}
 function normal(t,curve){const e=.0004,a=center(t-e,curve),b=center(t+e,curve),dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy)||1;return{x:-dy/L,y:dx/L}}
 function progress(p){p=clamp(p);return p<.08?.035*sm(p/.08):p<.94?.035+.93*(p-.08)/.86:.965+.035*sm((p-.94)/.06)}
@@ -65,11 +135,11 @@ function impact(e,t){
  g.restore();
 }
 function frame(now){
- const t=((now-epoch)/1000)%30;
+ const t=((now-epoch)/1000)%TOTAL;
  g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#000';g.fillRect(0,0,width,height);
  const s=Math.min(width*.93,height*1.16);g.translate(width/2,height/2);g.scale(s,s);
- for(const e of beats)if(t>=e[0]&&t<e[0]+.48)strike(e,t);
- for(const e of impacts)if(t>=e[0]&&t<e[0]+.10)impact(e,t);
+ for(let i=lowerBound(beats,t-.5);i<beats.length&&beats[i][0]<=t;i++)strike(beats[i],t);
+ for(let i=lowerBound(impacts,t-.11);i<impacts.length&&impacts[i][0]<=t;i++)impact(impacts[i],t);
  requestAnimationFrame(frame);
 }
 c.addEventListener('pointerdown',()=>epoch=performance.now());
