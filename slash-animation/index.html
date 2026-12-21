@@ -29,7 +29,7 @@ const outQuint=t=>1-Math.pow(1-clamp(t),5);
 const inCubic=t=>Math.pow(clamp(t),3);
 const easeInOut=t=>{t=clamp(t);return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2};
 // Staged timing: anticipation, explosive draw, overshoot, settle, readable hold, trailing erase, rest.
-const T={anticipate:.42,draw:.235,settle:.155,hold:.55,erase:.40,rest:.62};
+const T={anticipate:.04,draw:.09,settle:.025,hold:.075,erase:.12,rest:.95};
 const markers={draw:T.anticipate,settle:T.anticipate+T.draw,hold:T.anticipate+T.draw+T.settle,
 erase:T.anticipate+T.draw+T.settle+T.hold};
 const duration=markers.erase+T.erase+T.rest;
