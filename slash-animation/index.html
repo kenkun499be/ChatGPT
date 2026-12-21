@@ -1,103 +1,49 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#000000">
-<title>Slash — Motion Study</title>
-<style>
-*{box-sizing:border-box}
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
-canvas{display:block;width:100vw;height:100dvh;touch-action:manipulation}
-@media(prefers-reduced-motion:reduce){canvas{cursor:pointer}}
-</style>
-</head>
-<body>
-<canvas id="slash" aria-label="A single tapered white slash drawn with expressive timing. Tap to replay."></canvas>
-<script>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000"><title>Slash — Motion Study</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}canvas{width:100vw;height:100dvh;display:block;touch-action:manipulation}</style></head><body><canvas id="slash" aria-label="A single white slash moving across the screen. Tap to replay."></canvas><script>
 (()=>{
 'use strict';
-const canvas=document.getElementById('slash');
-const ctx=canvas.getContext('2d',{alpha:false});
-if(!ctx)return;
-const TAU=Math.PI*2;
+const canvas=document.getElementById('slash');const ctx=canvas.getContext('2d',{alpha:false});
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
-const mix=(a,b,t)=>a+(b-a)*t;
-const smooth=t=>{t=clamp(t);return t*t*(3-2*t)};
-const outCubic=t=>1-Math.pow(1-clamp(t),3);
-const outQuint=t=>1-Math.pow(1-clamp(t),5);
-const inCubic=t=>Math.pow(clamp(t),3);
-const easeInOut=t=>{t=clamp(t);return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2};
-// One continuous stroke: the tail follows the tip, never a separate erase animation.
-const STRIKE=.19,TRAIL=.075,REST=.85,PERIOD=STRIKE+TRAIL+REST;
-let W=0,H=0,D=1,scale=1,originX=0,originY=0,epoch=performance.now();
-const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function resize(){
- W=innerWidth;H=innerHeight;D=Math.min(devicePixelRatio||1,2);
- canvas.width=Math.round(W*D);canvas.height=Math.round(H*D);
- scale=Math.min(W*.82,H*.76);originX=W*.5;originY=H*.5;
-}
+const smooth=v=>{v=clamp(v);return v*v*(3-2*v)};
+const mix=(a,b,v)=>a+(b-a)*v;
+// One continuous gesture, no separate reveal/hold/erase passes.
+// 80ms visual silence, 300ms cutting motion, 220ms trailing follow-through.
+const LEAD=.08,SWEEP=.30,FOLLOW=.22,REST=.95,PERIOD=LEAD+SWEEP+FOLLOW+REST;
+let w=0,h=0,dpr=1,origin=performance.now();
+function resize(){w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
 resize();addEventListener('resize',resize,{passive:true});
-// The centerline is a deliberately asymmetric arc, with both endpoints safely inside the viewport.
-function center(t,settle=1){
- const x=mix(-.49,.49,t);
- const y=mix(.29,-.29,t)-.105*Math.sin(Math.PI*t)*settle;
- return {x,y};
-}
-function direction(t,settle){
- const e=.0005,a=center(clamp(t-e),settle),b=center(clamp(t+e),settle);
- const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
- return {x:dx/len,y:dy/len,nx:-dy/len,ny:dx/len};
-}
-// Zero width at both tips, a full belly in the middle, and a slight forward weight shift.
-function thickness(t){
- const taper=Math.pow(Math.max(0,Math.sin(Math.PI*t)),1.35);
- const belly=1+.19*Math.sin(Math.PI*t-.35);
- return .045*taper*belly;
-}
-function shape(start,end,opacity,arc,compression){
- if(end-start<.0001||opacity<=0)return;
- const count=Math.max(10,Math.ceil((end-start)*190));
- ctx.beginPath();
- for(let i=0;i<=count;i++){
-  const t=mix(start,end,i/count),p=center(t,arc),d=direction(t,arc),w=thickness(t)*compression;
-  const px=p.x+d.nx*w*.76,py=p.y+d.ny*w*.76;
-  if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+// A restrained hand-drawn arc; all coordinates are inside the visible viewport.
+function center(t){return {x:-.49+.98*t,y:.265-.53*t-.095*Math.sin(Math.PI*t)}}
+function tangent(t){const e=.0004,a=center(clamp(t-e)),b=center(clamp(t+e));const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;return {nx:-dy/len,ny:dx/len}}
+// Timing & spacing: very short acceleration, sustained fast cut, gentle exit.
+function progress(p){p=clamp(p);if(p<.12)return .055*smooth(p/.12);if(p<.87)return .055+.89*(p-.12)/.75;return .945+.055*smooth((p-.87)/.13)}
+function blade(tail,head){
+ if(head-tail<.001)return;
+ const length=head-tail,n=Math.max(20,Math.ceil(length*210)),up=[],down=[];
+ // Taper is relative to the visible moving stroke, not the full static arc.
+ for(let i=0;i<=n;i++){
+  const u=i/n,t=mix(tail,head,u),p=center(t),v=tangent(t);
+  const tapered=Math.pow(Math.sin(Math.PI*u),.82);
+  const volume=.038*tapered*(.90+.10*Math.sin(Math.PI*t));
+  up.push([p.x+v.nx*volume*.74,p.y+v.ny*volume*.74]);
+  down.push([p.x-v.nx*volume*.26,p.y-v.ny*volume*.26]);
  }
- for(let i=count;i>=0;i--){
-  const t=mix(start,end,i/count),p=center(t,arc),d=direction(t,arc),w=thickness(t)*compression;
-  ctx.lineTo(p.x-d.nx*w*.24,p.y-d.ny*w*.24);
- }
- ctx.closePath();ctx.globalAlpha=opacity;ctx.fillStyle='#fff';ctx.fill();ctx.globalAlpha=1;
-}
-function travel(t){
- // Smooth acceleration followed by a sharp fast pass and controlled exit.
- t=clamp(t);
- return t<.18 ? .11*Math.pow(t/.18,2.1) : .11+.89*(1-Math.pow(1-(t-.18)/.82,2.35));
+ ctx.beginPath();ctx.moveTo(...up[0]);for(let i=1;i<=n;i++)ctx.lineTo(...up[i]);for(let i=n;i>=0;i--)ctx.lineTo(...down[i]);ctx.closePath();ctx.fillStyle='#fff';ctx.fill();
 }
 function render(now){
- const elapsed=((now-epoch)/1000)%PERIOD;
- ctx.setTransform(D,0,0,D,0,0);
- ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
- ctx.translate(originX,originY);ctx.scale(scale,scale);
- if(reduced){
-  shape(0,1,1,1,1);
- }else{
-  const head=travel(elapsed/STRIKE);
-  const tail=travel((elapsed-TRAIL)/STRIKE);
-  if(head>tail+.0001 && elapsed<STRIKE+TRAIL){
-   // Both ends move in the same direction, separated by a small time offset.
-   // No held full slash and no second disappearing action.
-   shape(tail,head,1,1,1);
-  }
+ const time=((now-origin)/1000)%PERIOD;
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
+ const s=Math.min(w*.88,h*.90);ctx.translate(w/2,h/2);ctx.scale(s,s);
+ const local=time-LEAD;
+ if(local>=0&&local<SWEEP+FOLLOW){
+  const head=progress(local/SWEEP);
+  const tail=progress((local-FOLLOW)/SWEEP);
+  blade(tail,head);
  }
  requestAnimationFrame(render);
 }
-function replay(){epoch=performance.now()}
-canvas.addEventListener('pointerdown',replay);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)replay()});
+canvas.addEventListener('pointerdown',()=>{origin=performance.now()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)origin=performance.now()});
 requestAnimationFrame(render);
 })();
-</script>
-</body>
-</html>
+</script></body></html>
