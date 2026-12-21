@@ -6,25 +6,24 @@ const canvas=document.getElementById('slash');const ctx=canvas.getContext('2d',{
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const smooth=v=>{v=clamp(v);return v*v*(3-2*v)};
 const mix=(a,b,v)=>a+(b-a)*v;
-// One continuous gesture, no separate reveal/hold/erase passes.
-// 35ms visual silence, 145ms cutting motion, 85ms trailing follow-through.
-const LEAD=.035,SWEEP=.145,FOLLOW=.085,REST=.85,PERIOD=LEAD+SWEEP+FOLLOW+REST;
+// A visible wind-up in the opposite direction, then one decisive cut.
+const WINDUP=.165,SWEEP=.145,FOLLOW=.105,REST=.85,PERIOD=WINDUP+SWEEP+FOLLOW+REST;
 let w=0,h=0,dpr=1,origin=performance.now();
 function resize(){w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
 resize();addEventListener('resize',resize,{passive:true});
 // A restrained hand-drawn arc; all coordinates are inside the visible viewport.
 function center(t){return {x:-.49+.98*t,y:.265-.53*t-.095*Math.sin(Math.PI*t)}}
-function tangent(t){const e=.0004,a=center(clamp(t-e)),b=center(clamp(t+e));const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;return {nx:-dy/len,ny:dx/len}}
+function tangent(t){const e=.0004,a=center(t-e),b=center(t+e);const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;return {nx:-dy/len,ny:dx/len}}
 // Timing & spacing: very short acceleration, sustained fast cut, gentle exit.
 function progress(p){p=clamp(p);if(p<.08)return .04*p/.08;if(p<.94)return .04+.92*(p-.08)/.86;return .96+.04*(p-.94)/.06}
-function blade(tail,head){
+function blade(tail,head,widthFactor=1){
  if(head-tail<.001)return;
  const length=head-tail,n=Math.max(20,Math.ceil(length*210)),up=[],down=[];
  // Taper is relative to the visible moving stroke, not the full static arc.
  for(let i=0;i<=n;i++){
   const u=i/n,t=mix(tail,head,u),p=center(t),v=tangent(t);
   const tapered=Math.pow(Math.sin(Math.PI*u),.68);
-  const volume=.032*tapered*(.90+.10*Math.sin(Math.PI*t));
+  const volume=.075*widthFactor*tapered*(.90+.10*Math.sin(Math.PI*t));
   up.push([p.x+v.nx*volume*.74,p.y+v.ny*volume*.74]);
   down.push([p.x-v.nx*volume*.26,p.y-v.ny*volume*.26]);
  }
@@ -34,11 +33,19 @@ function render(now){
  const time=((now-origin)/1000)%PERIOD;
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
  const s=Math.min(w*.88,h*.90);ctx.translate(w/2,h/2);ctx.scale(s,s);
- const local=time-LEAD;
- if(local>=0&&local<SWEEP+FOLLOW){
-  const head=progress(local/SWEEP);
-  const tail=progress((local-FOLLOW)/SWEEP);
-  blade(tail,head);
+ if(time<WINDUP){
+  // The short blade visibly draws BACKWARD before the main stroke.
+  // The movement is slow enough to read, but never becomes a second cut.
+  const p=smooth(time/WINDUP);
+  const back=.17*p;
+  blade(.075-back,.19-back,.34);
+ }else{
+  const local=time-WINDUP;
+  if(local<SWEEP+FOLLOW){
+   const head=-.095+1.095*progress(local/SWEEP);
+   const tail=-.095+1.095*progress((local-FOLLOW)/SWEEP);
+   blade(tail,head,1);
+  }
  }
  requestAnimationFrame(render);
 }
