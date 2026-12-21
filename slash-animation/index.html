@@ -1,56 +1,63 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000"><title>Slash — Motion Study</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}canvas{width:100vw;height:100dvh;display:block;touch-action:manipulation}</style></head><body><canvas id="slash" aria-label="A single white slash moving across the screen. Tap to replay."></canvas><script>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000"><title>Slash</title>
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}canvas{display:block;width:100vw;height:100dvh;touch-action:manipulation}</style></head>
+<body><canvas id="slash" aria-label="A sharp white slash with a backward wind-up. Tap to replay."></canvas>
+<script>
 (()=>{
 'use strict';
-const canvas=document.getElementById('slash');const ctx=canvas.getContext('2d',{alpha:false});
-const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
-const smooth=v=>{v=clamp(v);return v*v*(3-2*v)};
-const mix=(a,b,v)=>a+(b-a)*v;
-// A visible wind-up in the opposite direction, then one decisive cut.
-const WINDUP=.165,SWEEP=.145,FOLLOW=.105,REST=.85,PERIOD=WINDUP+SWEEP+FOLLOW+REST;
-let w=0,h=0,dpr=1,origin=performance.now();
+const canvas=document.getElementById('slash'),ctx=canvas.getContext('2d',{alpha:false});
+const clamp=x=>Math.max(0,Math.min(1,x));
+const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
+const mix=(a,b,t)=>a+(b-a)*t;
+const WINDUP=.19,CUT=.165,TAIL=.105,REST=.82,CYCLE=WINDUP+CUT+TAIL+REST;
+let w,h,dpr,epoch=performance.now();
 function resize(){w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
 resize();addEventListener('resize',resize,{passive:true});
-// A restrained hand-drawn arc; all coordinates are inside the visible viewport.
-function center(t){return {x:-.49+.98*t,y:.265-.53*t-.095*Math.sin(Math.PI*t)}}
-function tangent(t){const e=.0004,a=center(t-e),b=center(t+e);const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;return {nx:-dy/len,ny:dx/len}}
-// Timing & spacing: very short acceleration, sustained fast cut, gentle exit.
-function progress(p){p=clamp(p);if(p<.08)return .04*p/.08;if(p<.94)return .04+.92*(p-.08)/.86;return .96+.04*(p-.94)/.06}
-function blade(tail,head,widthFactor=1){
- if(head-tail<.001)return;
- const length=head-tail,n=Math.max(20,Math.ceil(length*210)),up=[],down=[];
- // Taper is relative to the visible moving stroke, not the full static arc.
- for(let i=0;i<=n;i++){
-  const u=i/n,t=mix(tail,head,u),p=center(t),v=tangent(t);
-  const tapered=Math.pow(Math.sin(Math.PI*u),.68);
-  const volume=.075*widthFactor*tapered*(.90+.10*Math.sin(Math.PI*t));
-  up.push([p.x+v.nx*volume*.74,p.y+v.ny*volume*.74]);
-  down.push([p.x-v.nx*volume*.26,p.y-v.ny*volume*.26]);
+// The cut follows a single decisive curved path, with generous screen margins.
+function path(t){return{x:-.46+.92*t,y:.29-.58*t-.11*Math.sin(Math.PI*t)}}
+function normal(t){const e=.0003,a=path(t-e),b=path(t+e),dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);return{x:-dy/len,y:dx/len}}
+// Fast cutting action: the majority of the distance happens at near-constant speed.
+function travel(x){x=clamp(x);if(x<.09)return .045*smooth(x/.09);if(x<.92)return .045+.91*(x-.09)/.83;return .955+.045*smooth((x-.92)/.08)}
+function stroke(from,to,width){
+ if(to-from<.001)return;
+ const count=Math.max(18,Math.ceil((to-from)*220));
+ ctx.beginPath();
+ for(let i=0;i<=count;i++){
+  const u=i/count,t=mix(from,to,u),p=path(t),n=normal(t);
+  // A pronounced blade-like belly, tapering to needle-sharp tips.
+  const taper=Math.pow(Math.max(0,Math.sin(Math.PI*u)),.78);
+  const bulge=(.92+.08*Math.sin(Math.PI*u));
+  const r=width*taper*bulge;
+  const x=p.x+n.x*r*.88,y=p.y+n.y*r*.88;
+  if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
  }
- ctx.beginPath();ctx.moveTo(...up[0]);for(let i=1;i<=n;i++)ctx.lineTo(...up[i]);for(let i=n;i>=0;i--)ctx.lineTo(...down[i]);ctx.closePath();ctx.fillStyle='#fff';ctx.fill();
+ for(let i=count;i>=0;i--){
+  const u=i/count,t=mix(from,to,u),p=path(t),n=normal(t);
+  const taper=Math.pow(Math.max(0,Math.sin(Math.PI*u)),.78);
+  const r=width*taper*(.92+.08*Math.sin(Math.PI*u));
+  ctx.lineTo(p.x-n.x*r*.12,p.y-n.y*r*.12);
+ }
+ ctx.closePath();ctx.fillStyle='#fff';ctx.fill();
 }
-function render(now){
- const time=((now-origin)/1000)%PERIOD;
+function frame(now){
+ const t=((now-epoch)/1000)%CYCLE;
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
- const s=Math.min(w*.88,h*.90);ctx.translate(w/2,h/2);ctx.scale(s,s);
- if(time<WINDUP){
-  // The short blade visibly draws BACKWARD before the main stroke.
-  // The movement is slow enough to read, but never becomes a second cut.
-  const p=smooth(time/WINDUP);
-  const back=.17*p;
-  blade(.075-back,.19-back,.34);
- }else{
-  const local=time-WINDUP;
-  if(local<SWEEP+FOLLOW){
-   const head=-.095+1.095*progress(local/SWEEP);
-   const tail=-.095+1.095*progress((local-FOLLOW)/SWEEP);
-   blade(tail,head,1);
-  }
+ const scale=Math.min(w*.87,h*.88);ctx.translate(w*.5,h*.5);ctx.scale(scale,scale);
+ if(t<WINDUP){
+  // A small blade moves backward; it is anticipation, not a separate attack.
+  const p=smooth(t/WINDUP),back=mix(.13,-.065,p);
+  stroke(back,back+.105,.028);
+ }else if(t<WINDUP+CUT+TAIL){
+  const elapsed=t-WINDUP;
+  const head=-.065+1.065*travel(elapsed/CUT);
+  const tail=-.065+1.065*travel((elapsed-TAIL)/CUT);
+  // The tip leads; the tapered body follows and vanishes in the same gesture.
+  stroke(tail,head,.082);
  }
- requestAnimationFrame(render);
+ requestAnimationFrame(frame);
 }
-canvas.addEventListener('pointerdown',()=>{origin=performance.now()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)origin=performance.now()});
-requestAnimationFrame(render);
+canvas.addEventListener('pointerdown',()=>epoch=performance.now());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)epoch=performance.now()});
+requestAnimationFrame(frame);
 })();
 </script></body></html>
