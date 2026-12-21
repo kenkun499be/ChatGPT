@@ -1,63 +1,90 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000"><title>Slash</title>
-<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}canvas{display:block;width:100vw;height:100dvh;touch-action:manipulation}</style></head>
-<body><canvas id="slash" aria-label="A sharp white slash with a backward wind-up. Tap to replay."></canvas>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000"><title>Red vs Blue — Slash Duel</title>
+<style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}canvas{display:block;width:100vw;height:100dvh;touch-action:manipulation}</style></head><body>
+<canvas id="duel" aria-label="Red and blue slashes duel on a black background. Tap to replay."></canvas>
 <script>
 (()=>{
 'use strict';
-const canvas=document.getElementById('slash'),ctx=canvas.getContext('2d',{alpha:false});
-const clamp=x=>Math.max(0,Math.min(1,x));
+const canvas=document.getElementById('duel'),ctx=canvas.getContext('2d',{alpha:false});
+const RED='#ff414b',BLUE='#3d9bff',WHITE='#fff';
+const clamp=x=>Math.max(0,Math.min(1,x)),mix=(a,b,t)=>a+(b-a)*t;
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
-const mix=(a,b,t)=>a+(b-a)*t;
-const WINDUP=.19,CUT=.165,TAIL=.105,REST=.82,CYCLE=WINDUP+CUT+TAIL+REST;
-let w,h,dpr,epoch=performance.now();
-function resize(){w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
+const easeOut=x=>1-Math.pow(1-clamp(x),3);
+let W,H,D,epoch=performance.now();
+function resize(){W=innerWidth;H=innerHeight;D=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*D);canvas.height=Math.round(H*D)}
 resize();addEventListener('resize',resize,{passive:true});
-// The cut follows a single decisive curved path, with generous screen margins.
-function path(t){return{x:-.46+.92*t,y:.29-.58*t-.11*Math.sin(Math.PI*t)}}
-function normal(t){const e=.0003,a=path(t-e),b=path(t+e),dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);return{x:-dy/len,y:dx/len}}
-// Fast cutting action: the majority of the distance happens at near-constant speed.
-function travel(x){x=clamp(x);if(x<.09)return .045*smooth(x/.09);if(x<.92)return .045+.91*(x-.09)/.83;return .955+.045*smooth((x-.92)/.08)}
-function stroke(from,to,width){
- if(to-from<.001)return;
- const count=Math.max(18,Math.ceil((to-from)*220));
- ctx.beginPath();
- for(let i=0;i<=count;i++){
-  const u=i/count,t=mix(from,to,u),p=path(t),n=normal(t);
-  // A pronounced blade-like belly, tapering to needle-sharp tips.
-  const taper=Math.pow(Math.max(0,Math.sin(Math.PI*u)),.78);
-  const bulge=(.92+.08*Math.sin(Math.PI*u));
-  const r=width*taper*bulge;
-  const x=p.x+n.x*r*.88,y=p.y+n.y*r*.88;
+// Each attack is a short, curved blade-shaped cut. Its trailing edge follows the leading edge.
+function arc(t,curvature){return {x:mix(-.5,.5,t),y:(.5-t)*.34-curvature*Math.sin(Math.PI*t)}}
+function normal(t,curvature){const e=.0005,a=arc(t-e,curvature),b=arc(t+e,curvature);const dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy)||1;return{x:-dy/L,y:dx/L}}
+function blade(a,b,color,thick,curve){
+ if(b-a<.001)return;
+ const N=Math.max(20,Math.ceil((b-a)*200));ctx.beginPath();
+ for(let i=0;i<=N;i++){
+  const u=i/N,t=mix(a,b,u),p=arc(t,curve),n=normal(t,curve);
+  const width=thick*Math.pow(Math.sin(Math.PI*u),.73);
+  const x=p.x+n.x*width*.86,y=p.y+n.y*width*.86;
   if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
  }
- for(let i=count;i>=0;i--){
-  const u=i/count,t=mix(from,to,u),p=path(t),n=normal(t);
-  const taper=Math.pow(Math.max(0,Math.sin(Math.PI*u)),.78);
-  const r=width*taper*(.92+.08*Math.sin(Math.PI*u));
-  ctx.lineTo(p.x-n.x*r*.12,p.y-n.y*r*.12);
+ for(let i=N;i>=0;i--){
+  const u=i/N,t=mix(a,b,u),p=arc(t,curve),n=normal(t,curve);
+  const width=thick*Math.pow(Math.sin(Math.PI*u),.73);
+  ctx.lineTo(p.x-n.x*width*.14,p.y-n.y*width*.14);
  }
- ctx.closePath();ctx.fillStyle='#fff';ctx.fill();
+ ctx.closePath();ctx.fillStyle=color;ctx.fill();
 }
-function frame(now){
- const t=((now-epoch)/1000)%CYCLE;
- ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
- const scale=Math.min(w*.87,h*.88);ctx.translate(w*.5,h*.5);ctx.scale(scale,scale);
- if(t<WINDUP){
-  // A small blade moves backward; it is anticipation, not a separate attack.
-  const p=smooth(t/WINDUP),back=mix(.13,-.065,p);
-  stroke(back,back+.105,.028);
- }else if(t<WINDUP+CUT+TAIL){
-  const elapsed=t-WINDUP;
-  const head=-.065+1.065*travel(elapsed/CUT);
-  const tail=-.065+1.065*travel((elapsed-TAIL)/CUT);
-  // The tip leads; the tapered body follows and vanishes in the same gesture.
-  stroke(tail,head,.082);
+function motion(x){x=clamp(x);if(x<.07)return .035*smooth(x/.07);if(x<.94)return .035+.93*(x-.07)/.87;return .965+.035*smooth((x-.94)/.06)}
+// Attack timeline uses an individual reverse wind-up followed by a single fast sweep.
+function attack(t,at,opts){
+ const {color,x,y,rotation=0,flip=false,size=.62,curve=.12,thick=.08,wind=.13,cut=.15,trail=.105}=opts;
+ const q=t-at;
+ if(q<0||q>wind+cut+trail)return;
+ ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.scale(size*(flip?-1:1),size);
+ if(q<wind){
+  const p=smooth(q/wind),back=mix(.13,-.075,p);
+  blade(back,back+.115,color,thick*.34,curve);
+ }else{
+  const elapsed=q-wind;
+  const head=-.075+1.075*motion(elapsed/cut);
+  const tail=-.075+1.075*motion((elapsed-trail)/cut);
+  blade(tail,head,color,thick,curve);
  }
- requestAnimationFrame(frame);
+ ctx.restore();
+}
+// Brief hard-edged contact marks; no glow, particles, or swords.
+function clash(t,at,x,y,strength=1){
+ const p=(t-at)/.105;if(p<0||p>1)return;
+ const a=1-smooth(p),r=(.035+.05*p)*strength;
+ ctx.save();ctx.translate(x,y);ctx.globalAlpha=a;ctx.strokeStyle=WHITE;ctx.lineWidth=.005;
+ for(let i=0;i<4;i++){const theta=i*Math.PI/2+.23;ctx.beginPath();ctx.moveTo(Math.cos(theta)*r*.25,Math.sin(theta)*r*.25);ctx.lineTo(Math.cos(theta)*r,Math.sin(theta)*r);ctx.stroke()}
+ ctx.restore();
+}
+const CYCLE=5.1;
+function render(now){
+ const t=((now-epoch)/1000)%CYCLE;
+ ctx.setTransform(D,0,0,D,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+ const S=Math.min(W*.94,H*1.18);
+ ctx.translate(W/2,H/2);ctx.scale(S,S);
+ // Exchange 1: red lunges; blue intercepts.
+ attack(t,.30,{color:RED,x:-.19,y:.035,rotation:-.12,size:.59,curve:.15,thick:.095});
+ attack(t,.39,{color:BLUE,x:.19,y:-.035,rotation:Math.PI-.12,size:.59,curve:-.15,thick:.095,wind:.095});
+ clash(t,.57,0,0,1);
+ // Exchange 2: blue attacks high, red counters upward.
+ attack(t,1.13,{color:BLUE,x:.08,y:-.09,rotation:2.45,size:.75,curve:.12,thick:.10,wind:.13,cut:.14});
+ attack(t,1.25,{color:RED,x:-.07,y:.09,rotation:-.65,size:.73,curve:-.13,thick:.10,wind:.09,cut:.135});
+ clash(t,1.43,.01,-.015,1.1);
+ // Exchange 3: rapid cross-cuts, then a heavy simultaneous final clash.
+ attack(t,2.00,{color:RED,x:-.12,y:.02,rotation:.57,size:.67,curve:.13,thick:.09,wind:.10,cut:.12,trail:.09});
+ attack(t,2.16,{color:BLUE,x:.14,y:.01,rotation:2.66,size:.67,curve:-.13,thick:.09,wind:.09,cut:.12,trail:.09});
+ attack(t,2.43,{color:BLUE,x:.13,y:-.02,rotation:3.66,size:.67,curve:.13,thick:.09,wind:.08,cut:.12,trail:.09});
+ attack(t,2.58,{color:RED,x:-.12,y:.02,rotation:-.42,size:.67,curve:-.13,thick:.09,wind:.08,cut:.12,trail:.09});
+ // Final opposing attacks deliberately converge on the same central point.
+ attack(t,3.15,{color:RED,x:-.19,y:.015,rotation:.16,size:.80,curve:.17,thick:.12,wind:.19,cut:.17,trail:.15});
+ attack(t,3.15,{color:BLUE,x:.19,y:-.015,rotation:Math.PI+.16,size:.80,curve:-.17,thick:.12,wind:.19,cut:.17,trail:.15});
+ clash(t,3.47,0,0,1.65);
+ requestAnimationFrame(render);
 }
 canvas.addEventListener('pointerdown',()=>epoch=performance.now());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)epoch=performance.now()});
-requestAnimationFrame(frame);
+requestAnimationFrame(render);
 })();
 </script></body></html>
