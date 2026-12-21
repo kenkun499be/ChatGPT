@@ -7,8 +7,8 @@ const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const smooth=v=>{v=clamp(v);return v*v*(3-2*v)};
 const mix=(a,b,v)=>a+(b-a)*v;
 // One continuous gesture, no separate reveal/hold/erase passes.
-// 80ms visual silence, 300ms cutting motion, 220ms trailing follow-through.
-const LEAD=.08,SWEEP=.30,FOLLOW=.22,REST=.95,PERIOD=LEAD+SWEEP+FOLLOW+REST;
+// 35ms visual silence, 145ms cutting motion, 85ms trailing follow-through.
+const LEAD=.035,SWEEP=.145,FOLLOW=.085,REST=.85,PERIOD=LEAD+SWEEP+FOLLOW+REST;
 let w=0,h=0,dpr=1,origin=performance.now();
 function resize(){w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
 resize();addEventListener('resize',resize,{passive:true});
@@ -16,15 +16,15 @@ resize();addEventListener('resize',resize,{passive:true});
 function center(t){return {x:-.49+.98*t,y:.265-.53*t-.095*Math.sin(Math.PI*t)}}
 function tangent(t){const e=.0004,a=center(clamp(t-e)),b=center(clamp(t+e));const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;return {nx:-dy/len,ny:dx/len}}
 // Timing & spacing: very short acceleration, sustained fast cut, gentle exit.
-function progress(p){p=clamp(p);if(p<.12)return .055*smooth(p/.12);if(p<.87)return .055+.89*(p-.12)/.75;return .945+.055*smooth((p-.87)/.13)}
+function progress(p){p=clamp(p);if(p<.08)return .04*p/.08;if(p<.94)return .04+.92*(p-.08)/.86;return .96+.04*(p-.94)/.06}
 function blade(tail,head){
  if(head-tail<.001)return;
  const length=head-tail,n=Math.max(20,Math.ceil(length*210)),up=[],down=[];
  // Taper is relative to the visible moving stroke, not the full static arc.
  for(let i=0;i<=n;i++){
   const u=i/n,t=mix(tail,head,u),p=center(t),v=tangent(t);
-  const tapered=Math.pow(Math.sin(Math.PI*u),.82);
-  const volume=.038*tapered*(.90+.10*Math.sin(Math.PI*t));
+  const tapered=Math.pow(Math.sin(Math.PI*u),.68);
+  const volume=.032*tapered*(.90+.10*Math.sin(Math.PI*t));
   up.push([p.x+v.nx*volume*.74,p.y+v.ny*volume*.74]);
   down.push([p.x-v.nx*volume*.26,p.y-v.ny*volume*.26]);
  }
